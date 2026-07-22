@@ -1,0 +1,6 @@
+{
+  "name": "E-Commerce Tanaman Hias Premium",
+  "description": "Website e-commerce modern untuk tanaman hias premium berbasis PHP Native 8.3 OOP MVC, lengkap dengan Dashboard Admin, Alamat Pengiriman, Voucher, Flash Sale, Laporan Penjualan, PDF Invoice, dan sistem pelacakan resi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
