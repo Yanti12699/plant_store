@@ -1,10 +1,10 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useRef } from 'react';
 import { motion } from 'motion/react';
 import { 
   TrendingUp, BarChart2, Folder, Leaf, ClipboardList, Settings, Database, 
-  Plus, Edit, Trash2, Check, CheckCircle2, Truck, RefreshCw, Save, Eye, FileText, Image
+  Plus, Edit, Trash2, Check, CheckCircle2, Truck, RefreshCw, Save, Eye, FileText, Image, Upload, BookOpen
 } from 'lucide-react';
-import { Product, Category, Order, Settings as StoreSettings } from '../types/store';
+import { Product, Category, Order, Settings as StoreSettings, Article } from '../types/store';
 
 interface AdminPanelProps {
   categories: Category[];
@@ -15,6 +15,8 @@ interface AdminPanelProps {
   setOrders: React.Dispatch<React.SetStateAction<Order[]>>;
   settings: StoreSettings;
   setSettings: React.Dispatch<React.SetStateAction<StoreSettings>>;
+  articles: Article[];
+  setArticles: React.Dispatch<React.SetStateAction<Article[]>>;
 }
 
 const generateDemoReceipt = (order: Order, type: string) => {
@@ -146,9 +148,11 @@ export default function AdminPanel({
   orders,
   setOrders,
   settings,
-  setSettings
+  setSettings,
+  articles,
+  setArticles
 }: AdminPanelProps) {
-  const [activeSubTab, setActiveSubTab] = useState<'dashboard' | 'products' | 'categories' | 'orders' | 'settings' | 'flashsale'>('dashboard');
+  const [activeSubTab, setActiveSubTab] = useState<'dashboard' | 'products' | 'categories' | 'orders' | 'settings' | 'flashsale' | 'education'>('dashboard');
 
   // Product CRUD states
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -159,10 +163,12 @@ export default function AdminPanel({
   const [newProdDesc, setNewProdDesc] = useState('');
   const [newProdCare, setNewProdCare] = useState('');
   const [newProdImage, setNewProdImage] = useState('');
+  const [newProdImagePreview, setNewProdImagePreview] = useState<string | null>(null);
   const [newProdBest, setNewProdBest] = useState(false);
   const [newProdPrem, setNewProdPrem] = useState(false);
   const [newProdFlash, setNewProdFlash] = useState(false);
   const [newProdFlashPrice, setNewProdFlashPrice] = useState(150000);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Category CRUD states
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
@@ -175,8 +181,24 @@ export default function AdminPanel({
   const [setFlatFee, setSetFlatFee] = useState(settings.shipping_cost_flat);
   const [setQris, setSetQris] = useState(settings.qris_url);
 
+  // Education CRUD states
+  const [editingArticle, setEditingArticle] = useState<Article | null>(null);
+  const [newArtTitle, setNewArtTitle] = useState('');
+  const [newArtContent, setNewArtContent] = useState('');
+  const [newArtImage, setNewArtImage] = useState('');
+  const [newArtImagePreview, setNewArtImagePreview] = useState<string | null>(null);
+  const [newArtAuthor, setNewArtAuthor] = useState('Admin');
+  const [newArtPublished, setNewArtPublished] = useState(true);
+  const artFileInputRef = useRef<HTMLInputElement>(null);
+
   // Flash sale settings local states
   const [flashSaleActive, setFlashSaleActive] = useState(settings.flash_sale_active ?? true);
+  const [flashSaleStartTime, setFlashSaleStartTime] = useState(() => {
+    if (settings.flash_sale_start_time) {
+      return settings.flash_sale_start_time.substring(0, 16);
+    }
+    return '';
+  });
   const [flashSaleEndTime, setFlashSaleEndTime] = useState(() => {
     if (settings.flash_sale_end_time) {
       return settings.flash_sale_end_time.substring(0, 16);
@@ -282,54 +304,99 @@ export default function AdminPanel({
     };
   }, [monthlyData, maxVal]);
 
-  // Product Save/Update
-  const handleSaveProduct = () => {
-    if (editingProduct) {
-      // update
-      setProducts(prev => prev.map(p => p.id === editingProduct.id ? {
-        ...p,
-        name: newProdName,
-        category_id: Number(newProdCategory),
-        price: Number(newProdPrice),
-        stock: Number(newProdStock),
-        description: newProdDesc,
-        care_instructions: newProdCare,
-        image_url: newProdImage || 'https://images.unsplash.com/photo-1545167622-3a6ac756afa4?w=600',
-        is_best_seller: newProdBest,
-        is_premium: newProdPrem,
-        is_flash_sale: newProdFlash,
-        flash_sale_price: newProdFlash ? Number(newProdFlashPrice) : null
-      } : p));
-      setEditingProduct(null);
-    } else {
-      // create
-      const nextId = Math.max(...products.map(p => p.id)) + 1;
-      const slug = newProdName.toLowerCase().replace(/ /g, '-');
-      const newP: Product = {
-        id: nextId,
-        category_id: Number(newProdCategory),
-        name: newProdName,
-        slug,
-        price: Number(newProdPrice),
-        description: newProdDesc,
-        care_instructions: newProdCare,
-        image_url: newProdImage || 'https://images.unsplash.com/photo-1545167622-3a6ac756afa4?w=600',
-        stock: Number(newProdStock),
-        is_flash_sale: newProdFlash,
-        flash_sale_price: newProdFlash ? Number(newProdFlashPrice) : null,
-        is_best_seller: newProdBest,
-        is_premium: newProdPrem
-      };
-      setProducts(prev => [newP, ...prev]);
+  // Handle local file upload for product image
+  const handleImageFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    
+    // Validate file type
+    if (!file.type.startsWith('image/')) {
+      alert('Hanya file gambar yang diperbolehkan (JPG, PNG, WEBP, GIF).');
+      return;
     }
+    
+    // Validate file size (max 5MB)
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Ukuran file maksimal 5MB.');
+      return;
+    }
+    
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = reader.result as string;
+      setNewProdImage(dataUrl);
+      setNewProdImagePreview(dataUrl);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  // Clear uploaded image
+  const handleClearUploadedImage = () => {
+    setNewProdImage('');
+    setNewProdImagePreview(null);
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  // API helper functions
+  const apiCall = async (url: string, options: RequestInit = {}) => {
+    try {
+      const res = await fetch(url, {
+        headers: { 'Content-Type': 'application/json' },
+        ...options
+      });
+      const data = await res.json();
+      return data;
+    } catch (err) {
+      console.error(`API Error (${url}):`, err);
+      return null;
+    }
+  };
+
+  // Product Save/Update — syncs with backend API
+  const handleSaveProduct = async () => {
+    const prodData = {
+      id: editingProduct?.id || 0,
+      category_id: Number(newProdCategory),
+      name: newProdName,
+      price: Number(newProdPrice),
+      stock: Number(newProdStock),
+      description: newProdDesc,
+      care_instructions: newProdCare,
+      image_url: newProdImage || 'https://images.unsplash.com/photo-1545167622-3a6ac756afa4?w=600',
+      is_best_seller: newProdBest,
+      is_premium: newProdPrem,
+      is_flash_sale: newProdFlash,
+      flash_sale_price: newProdFlash ? Number(newProdFlashPrice) : null
+    };
+
+    const result = await apiCall('/api/products', {
+      method: 'POST',
+      body: JSON.stringify(prodData)
+    });
+
+    if (result) {
+      if (editingProduct) {
+        // update local state
+        setProducts(prev => prev.map(p => p.id === editingProduct.id ? { ...p, ...result } : p));
+        setEditingProduct(null);
+      } else {
+        // add new product to local state
+        setProducts(prev => [result, ...prev]);
+      }
+    }
+
     // reset form
     setNewProdName('');
     setNewProdDesc('');
     setNewProdCare('');
     setNewProdImage('');
+    setNewProdImagePreview(null);
     setNewProdBest(false);
     setNewProdPrem(false);
     setNewProdFlash(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
   const startEditProduct = (p: Product) => {
@@ -341,73 +408,141 @@ export default function AdminPanel({
     setNewProdDesc(p.description);
     setNewProdCare(p.care_instructions);
     setNewProdImage(p.image_url);
+    setNewProdImagePreview(null);
     setNewProdBest(p.is_best_seller);
     setNewProdPrem(p.is_premium);
     setNewProdFlash(p.is_flash_sale);
     setNewProdFlashPrice(p.flash_sale_price || 150000);
+    if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
-  const handleDeleteProduct = (id: number) => {
-    setProducts(prev => prev.filter(p => p.id !== id));
+  const handleDeleteProduct = async (id: number) => {
+    const result = await apiCall(`/api/products/${id}`, { method: 'DELETE' });
+    if (result) {
+      setProducts(prev => prev.filter(p => p.id !== id));
+    }
   };
 
-  // Category Save/Update
-  const handleSaveCategory = () => {
+  // Category Save/Update — syncs with backend API
+  const handleSaveCategory = async () => {
     if (editingCategory) {
-      setCategories(prev => prev.map(c => c.id === editingCategory.id ? { ...c, name: newCatName } : c));
-      setEditingCategory(null);
+      const result = await apiCall(`/api/categories/${editingCategory.id}`, {
+        method: 'PUT',
+        body: JSON.stringify({ name: newCatName, description: editingCategory.description || '' })
+      });
+      if (result) {
+        setCategories(prev => prev.map(c => c.id === editingCategory.id ? { ...c, ...result } : c));
+        setEditingCategory(null);
+      }
     } else {
-      const nextId = Math.max(...categories.map(c => c.id)) + 1;
-      setCategories(prev => [...prev, { id: nextId, name: newCatName }]);
+      const result = await apiCall('/api/categories', {
+        method: 'POST',
+        body: JSON.stringify({ name: newCatName, description: '' })
+      });
+      if (result) {
+        setCategories(prev => [...prev, result]);
+      }
     }
     setNewCatName('');
   };
 
-  const handleDeleteCategory = (id: number) => {
-    setCategories(prev => prev.filter(c => c.id !== id));
+  const handleDeleteCategory = async (id: number) => {
+    const result = await apiCall(`/api/categories/${id}`, { method: 'DELETE' });
+    if (result) {
+      setCategories(prev => prev.filter(c => c.id !== id));
+    }
   };
 
-  // Settings Save
-  const handleSaveSettings = () => {
-    setSettings({
+  // Education Article handlers
+  const handleArticleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      alert('Hanya file gambar yang diperbolehkan (JPG, PNG, WEBP, GIF).');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      alert('Ukuran file maksimal 5MB.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const dataUrl = reader.result as string;
+      setNewArtImage(dataUrl);
+      setNewArtImagePreview(dataUrl);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleClearArticleImage = () => {
+    setNewArtImage('');
+    setNewArtImagePreview(null);
+    if (artFileInputRef.current) artFileInputRef.current.value = '';
+  };
+  const handleSaveSettings = async () => {
+    const newSettings = {
       app_name: setAppName,
-      app_description: settings.app_description,
-      bank_name: settings.bank_name,
       bank_recipient: setRecipient,
       bank_account_no: setBca,
       qris_url: setQris,
-      shipping_cost_flat: Number(setFlatFee),
-      whatsapp_no: settings.whatsapp_no,
-      address: settings.address,
-      flash_sale_active: settings.flash_sale_active,
-      flash_sale_end_time: settings.flash_sale_end_time
+      shipping_cost_flat: Number(setFlatFee)
+    };
+    const result = await apiCall('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(newSettings)
     });
+    if (result) {
+      setSettings(prev => ({ ...prev, ...result }));
+    }
   };
 
-  const handleSaveFlashSaleSettings = () => {
-    setSettings(prev => ({
-      ...prev,
-      flash_sale_active: flashSaleActive,
-      flash_sale_end_time: new Date(flashSaleEndTime).toISOString()
-    }));
+  const handleSaveFlashSaleSettings = async () => {
+    const result = await apiCall('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify({
+        flash_sale_active: flashSaleActive,
+        flash_sale_start_time: flashSaleStartTime ? new Date(flashSaleStartTime).toISOString() : '',
+        flash_sale_end_time: flashSaleEndTime ? new Date(flashSaleEndTime).toISOString() : ''
+      })
+    });
+    if (result) {
+      setSettings(prev => ({ ...prev, ...result }));
+    }
   };
 
-  const handleToggleProductFlashSale = (productId: number) => {
-    setProducts(prev => prev.map(p => {
-      if (p.id === productId) {
-        const nextActive = !p.is_flash_sale;
-        return {
-          ...p,
-          is_flash_sale: nextActive,
-          flash_sale_price: nextActive ? Math.round(p.price * 0.8) : null // 20% discount default
-        };
-      }
-      return p;
-    }));
+  const handleToggleProductFlashSale = async (productId: number) => {
+    const product = products.find(p => p.id === productId);
+    if (!product) return;
+    const nextActive = !product.is_flash_sale;
+    const updatedPrice = nextActive ? Math.round(product.price * 0.8) : null;
+    
+    const result = await apiCall('/api/products', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: productId,
+        is_flash_sale: nextActive,
+        flash_sale_price: updatedPrice
+      })
+    });
+    if (result) {
+      setProducts(prev => prev.map(p => p.id === productId ? { ...p, ...result } : p));
+    }
   };
 
-  const handleUpdateProductFlashPrice = (productId: number, price: number) => {
-    setProducts(prev => prev.map(p => p.id === productId ? { ...p, flash_sale_price: price } : p));
+  const handleUpdateProductFlashPrice = async (productId: number, price: number) => {
+    const product = products.find(p => p.id === productId);
+    if (!product) return;
+    
+    const result = await apiCall('/api/products', {
+      method: 'POST',
+      body: JSON.stringify({
+        id: productId,
+        flash_sale_price: price
+      })
+    });
+    if (result) {
+      setProducts(prev => prev.map(p => p.id === productId ? { ...p, ...result } : p));
+    }
   };
 
   const applyQuickDiscount = (productId: number, originalPrice: number, percent: number) => {
@@ -415,29 +550,37 @@ export default function AdminPanel({
     handleUpdateProductFlashPrice(productId, discounted);
   };
 
-  // Update order status workflow
-  const handleUpdateOrderStatus = (orderId: number, nextStatus: 'processing' | 'shipped' | 'completed', resiNum?: string) => {
-    setOrders(prev => prev.map(o => {
-      if (o.id === orderId) {
-        return {
-          ...o,
-          order_status: nextStatus,
-          tracking_number: resiNum || o.tracking_number,
-          payment_status: nextStatus === 'completed' ? 'paid' : o.payment_status
-        };
-      }
-      return o;
-    }));
+  // Update order status workflow — syncs with backend API
+  const handleUpdateOrderStatus = async (orderId: number, nextStatus: 'processing' | 'shipped' | 'completed', resiNum?: string) => {
+    const order = orders.find(o => o.id === orderId);
+    if (!order) return;
+
+    const updateData: any = {
+      order_status: nextStatus,
+      tracking_number: resiNum || order.tracking_number
+    };
+    if (nextStatus === 'completed') {
+      updateData.payment_status = 'paid';
+    }
+
+    const result = await apiCall(`/api/orders/${orderId}`, {
+      method: 'PUT',
+      body: JSON.stringify(updateData)
+    });
+    if (result) {
+      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...result } : o));
+    }
     setSelectedOrderToEdit(null);
   };
 
-  const handleVerifyPayment = (orderId: number) => {
-    setOrders(prev => prev.map(o => {
-      if (o.id === orderId) {
-        return { ...o, payment_status: 'paid', order_status: 'processing' };
-      }
-      return o;
-    }));
+  const handleVerifyPayment = async (orderId: number) => {
+    const result = await apiCall(`/api/orders/${orderId}`, {
+      method: 'PUT',
+      body: JSON.stringify({ payment_status: 'paid', order_status: 'processing' })
+    });
+    if (result) {
+      setOrders(prev => prev.map(o => o.id === orderId ? { ...o, ...result } : o));
+    }
   };
 
   return (
@@ -498,6 +641,20 @@ export default function AdminPanel({
           {orders.filter(o => o.payment_status === 'pending').length > 0 && (
             <span className="ml-auto bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded text-[9px] font-black">
               {orders.filter(o => o.payment_status === 'pending').length} baru
+            </span>
+          )}
+        </button>
+
+        <button
+          onClick={() => setActiveSubTab('education')}
+          className={`w-full text-left px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 ${
+            activeSubTab === 'education' ? 'bg-emerald-500 text-white shadow-sm' : 'text-slate-600 hover:bg-slate-100'
+          }`}
+        >
+          <BookOpen className="w-4 h-4" /> Edukasi Perawatan
+          {articles.length > 0 && (
+            <span className="ml-auto bg-blue-500 text-white px-1.5 py-0.5 rounded text-[9px] font-black">
+              {articles.length}
             </span>
           )}
         </button>
@@ -832,21 +989,23 @@ export default function AdminPanel({
           <div className="space-y-6">
             <div className="flex justify-between items-center">
               <h2 className="text-xl font-bold font-serif text-slate-900">Kelola Produk Flora</h2>
-              <button 
-                onClick={() => {
-                  setEditingProduct(null);
-                  setNewProdName('');
-                  setNewProdDesc('');
-                  setNewProdCare('');
-                  setNewProdImage('');
-                  setNewProdStock(10);
-                  setNewProdPrice(250000);
-                  setNewProdBest(false);
-                  setNewProdPrem(false);
-                  setNewProdFlash(false);
-                }}
-                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl flex items-center gap-1"
-              >
+                <button 
+                  onClick={() => {
+                    setEditingProduct(null);
+                    setNewProdName('');
+                    setNewProdDesc('');
+                    setNewProdCare('');
+                    setNewProdImage('');
+                    setNewProdImagePreview(null);
+                    setNewProdStock(10);
+                    setNewProdPrice(250000);
+                    setNewProdBest(false);
+                    setNewProdPrem(false);
+                    setNewProdFlash(false);
+                    if (fileInputRef.current) fileInputRef.current.value = '';
+                  }}
+                  className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl flex items-center gap-1"
+                >
                 <Plus className="w-4 h-4" /> Tambah Produk Baru
               </button>
             </div>
@@ -889,9 +1048,62 @@ export default function AdminPanel({
                   type="text" 
                   placeholder="URL Foto Gambar (Unsplash)" 
                   value={newProdImage} 
-                  onChange={(e) => setNewProdImage(e.target.value)}
+                  onChange={(e) => { setNewProdImage(e.target.value); setNewProdImagePreview(null); }}
                   className="border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-emerald-500 bg-white sm:col-span-2"
                 />
+                
+                {/* File Upload Section */}
+                <div className="sm:col-span-3 space-y-2">
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1">
+                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                        Atau Upload Gambar dari Komputer
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          ref={fileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={handleImageFileUpload}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => fileInputRef.current?.click()}
+                          className="flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 hover:border-emerald-300 transition-all"
+                        >
+                          <Upload className="w-4 h-4" />
+                          Pilih File Gambar
+                        </button>
+                        {(newProdImagePreview || (newProdImage && newProdImage.startsWith('data:'))) && (
+                          <button
+                            type="button"
+                            onClick={handleClearUploadedImage}
+                            className="px-3 py-2 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-100 transition-all"
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[9px] text-slate-400 mt-1">Format: JPG, PNG, WEBP, GIF. Maks 5MB.</p>
+                    </div>
+                  </div>
+                  
+                  {/* Image Preview */}
+                  {(newProdImagePreview || newProdImage) && (
+                    <div className="relative inline-block border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
+                      <img
+                        src={newProdImagePreview || newProdImage}
+                        alt="Preview"
+                        className="h-28 w-28 object-cover"
+                        onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+                      />
+                      <span className="absolute bottom-0 left-0 right-0 bg-black/50 text-white text-[8px] font-bold text-center py-0.5">
+                        {newProdImagePreview ? 'Gambar Upload' : 'Gambar Saat Ini'}
+                      </span>
+                    </div>
+                  )}
+                </div>
                 <textarea 
                   placeholder="Deskripsi Singkat" 
                   value={newProdDesc} 
@@ -935,7 +1147,7 @@ export default function AdminPanel({
 
               <div className="flex gap-2 justify-end pt-3">
                 {editingProduct && (
-                  <button onClick={() => setEditingProduct(null)} className="px-4 py-2 bg-slate-200 hover:bg-slate-300 rounded-xl text-xs font-bold text-slate-700">Batal</button>
+                  <button onClick={() => { setEditingProduct(null); setNewProdImagePreview(null); if (fileInputRef.current) fileInputRef.current.value = ''; }} className="px-4 py-2 bg-slate-200 hover:bg-slate-300 rounded-xl text-xs font-bold text-slate-700">Batal</button>
                 )}
                 <button 
                   onClick={handleSaveProduct} 
@@ -1073,10 +1285,7 @@ export default function AdminPanel({
                         {/* If order is COD and pending, we can confirm & pack it immediately */}
                         {o.payment_method === 'COD' && o.order_status === 'pending' && (
                           <button 
-                            onClick={() => {
-                              // Move to processing immediately for COD
-                              setOrders(prev => prev.map(order => order.id === o.id ? { ...order, order_status: 'processing' } : order));
-                            }}
+                            onClick={() => handleUpdateOrderStatus(o.id, 'processing')}
                             className="px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-[10px] font-bold"
                           >
                             Konfirmasi COD & Kemas
@@ -1206,9 +1415,14 @@ export default function AdminPanel({
                           </div>
                           <div className="pt-2 max-w-xs mx-auto">
                             <button
-                              onClick={() => {
+                              onClick={async () => {
                                 const type = viewingReceipt.payment_method || 'BCA';
                                 const proof = generateDemoReceipt(viewingReceipt, type);
+                                // Update via API
+                                await apiCall(`/api/orders/${viewingReceipt.id}`, {
+                                  method: 'PUT',
+                                  body: JSON.stringify({ payment_proof: proof })
+                                });
                                 // Update global orders
                                 setOrders(prev => prev.map(o => o.id === viewingReceipt.id ? { ...o, payment_proof: proof } : o));
                                 // Update local state viewingReceipt
@@ -1278,7 +1492,18 @@ export default function AdminPanel({
                   </label>
                 </div>
 
-                {/* DateTime Input */}
+                {/* Start Time Input */}
+                <div className="space-y-1.5">
+                  <label className="font-bold uppercase text-slate-400 tracking-wider">Waktu Mulai Flash Sale</label>
+                  <input 
+                    type="datetime-local" 
+                    value={flashSaleStartTime}
+                    onChange={(e) => setFlashSaleStartTime(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 focus:outline-emerald-500 bg-slate-50 font-mono font-bold" 
+                  />
+                </div>
+
+                {/* End Time Input */}
                 <div className="space-y-1.5">
                   <label className="font-bold uppercase text-slate-400 tracking-wider">Waktu Selesai Flash Sale</label>
                   <input 
@@ -1436,7 +1661,311 @@ export default function AdminPanel({
           </div>
         )}
 
+        {/* SUBTAB: EDUKASI PERAWATAN (ARTICLES CRUD) */}
+        {activeSubTab === 'education' && (
+          <div className="space-y-6">
+            <div className="flex justify-between items-center flex-wrap gap-4">
+              <div>
+                <h2 className="text-xl font-bold font-serif text-slate-900">Edukasi & Perawatan Tanaman</h2>
+                <p className="text-xs text-slate-500 mt-0.5">Kelola artikel panduan botanikal yang tampil di halaman edukasi user.</p>
+              </div>
+              <button
+                onClick={() => {
+                  setEditingArticle(null);
+                  setNewArtTitle('');
+                  setNewArtContent('');
+                  setNewArtImage('');
+                  setNewArtImagePreview(null);
+                  setNewArtAuthor('Admin');
+                  setNewArtPublished(true);
+                  if (artFileInputRef.current) artFileInputRef.current.value = '';
+                }}
+                className="px-4 py-2 bg-emerald-500 hover:bg-emerald-600 text-white text-xs font-bold rounded-xl flex items-center gap-1"
+              >
+                <Plus className="w-4 h-4" /> Tambah Artikel Baru
+              </button>
+            </div>
+
+            {/* Add/Edit Form */}
+            <div className="bg-slate-50 border border-slate-100/80 p-5 rounded-2xl space-y-4">
+              <h3 className="text-xs font-bold text-slate-600 uppercase tracking-wider">
+                {editingArticle ? `Edit Artikel: ${editingArticle.title}` : 'Form Tambah Artikel Edukasi'}
+              </h3>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className="sm:col-span-2 space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Judul Artikel</label>
+                  <input
+                    type="text"
+                    placeholder="Contoh: 5 Cara Merawat Monstera Variegata"
+                    value={newArtTitle}
+                    onChange={(e) => setNewArtTitle(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-emerald-500 bg-white"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Penulis</label>
+                  <input
+                    type="text"
+                    placeholder="Nama Penulis"
+                    value={newArtAuthor}
+                    onChange={(e) => setNewArtAuthor(e.target.value)}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-emerald-500 bg-white"
+                  />
+                </div>
+
+                <div className="space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Status Publikasi</label>
+                  <label className="relative inline-flex items-center cursor-pointer select-none pt-2">
+                    <input
+                      type="checkbox"
+                      checked={newArtPublished}
+                      onChange={(e) => setNewArtPublished(e.target.checked)}
+                      className="sr-only peer"
+                    />
+                    <div className="w-11 h-6 bg-slate-200 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-emerald-500"></div>
+                    <span className="ml-3 font-semibold text-slate-700 text-xs">{newArtPublished ? 'Terbitkan' : 'Draft'}</span>
+                  </label>
+                </div>
+
+                <div className="sm:col-span-2 space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">URL Gambar Artikel</label>
+                  <input
+                    type="text"
+                    placeholder="https://images.unsplash.com/..."
+                    value={newArtImage}
+                    onChange={(e) => { setNewArtImage(e.target.value); setNewArtImagePreview(null); }}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-emerald-500 bg-white"
+                  />
+                </div>
+
+                {/* File Upload Section for Article Image */}
+                <div className="sm:col-span-2 space-y-2">
+                  <div className="flex items-center gap-3">
+                    <div className="flex-1">
+                      <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                        Atau Upload Gambar dari Komputer
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          ref={artFileInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={handleArticleImageUpload}
+                          className="hidden"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => artFileInputRef.current?.click()}
+                          className="flex items-center gap-1.5 px-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50 hover:border-emerald-300 transition-all"
+                        >
+                          <Upload className="w-4 h-4" />
+                          Pilih File Gambar
+                        </button>
+                        {(newArtImagePreview || (newArtImage && newArtImage.startsWith('data:'))) && (
+                          <button
+                            type="button"
+                            onClick={handleClearArticleImage}
+                            className="px-3 py-2 bg-rose-50 border border-rose-200 rounded-xl text-xs font-bold text-rose-600 hover:bg-rose-100 transition-all"
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+                      <p className="text-[9px] text-slate-400 mt-1">Format: JPG, PNG, WEBP, GIF. Maks 5MB.</p>
+                    </div>
+                  </div>
+
+                  {/* Image Preview */}
+                  {(newArtImagePreview || (newArtImage && newArtImage.startsWith('data:'))) && (
+                    <div className="relative inline-block border border-slate-200 rounded-xl overflow-hidden bg-slate-50">
+                      <img
+                        src={newArtImagePreview || newArtImage}
+                        alt="Preview Artikel"
+                        className="h-28 w-28 object-cover"
+                      />
+                      <span className="absolute bottom-0 left-0 right-0 bg-black/50 text-white text-[8px] font-bold text-center py-0.5">
+                        Gambar Artikel
+                      </span>
+                    </div>
+                  )}
+                </div>
+
+                <div className="sm:col-span-2 space-y-1.5">
+                  <label className="text-[10px] font-bold uppercase text-slate-400 tracking-wider">Konten Artikel (HTML / Deskripsi Perawatan)</label>
+                  <textarea
+                    placeholder="Tulis deskripsi perawatan tanaman, tips, panduan, dan informasi botanikal lengkap di sini..."
+                    value={newArtContent}
+                    onChange={(e) => setNewArtContent(e.target.value)}
+                    rows={8}
+                    className="w-full border border-slate-200 rounded-xl px-3 py-2 text-xs focus:outline-emerald-500 bg-white leading-relaxed"
+                  />
+<p className="text-[9px] text-slate-400">Didukung format HTML: &lt;p&gt;, &lt;h5&gt;, &lt;ul&gt;, &lt;li&gt;, &lt;strong&gt;, dll.</p>
+                </div>
+              </div>
+
+              <div className="flex gap-2 justify-end pt-3">
+                {editingArticle && (
+                  <button
+                    onClick={() => {
+                      setEditingArticle(null);
+                      setNewArtTitle('');
+                      setNewArtContent('');
+                      setNewArtImage('');
+                      setNewArtImagePreview(null);
+                      setNewArtAuthor('Admin');
+                      setNewArtPublished(true);
+                      if (artFileInputRef.current) artFileInputRef.current.value = '';
+                    }}
+                    className="px-4 py-2 bg-slate-200 hover:bg-slate-300 rounded-xl text-xs font-bold text-slate-700"
+                  >
+                    Batal
+                  </button>
+                )}
+                <button
+                  onClick={async () => {
+                    if (!newArtTitle.trim()) {
+                      alert('Judul artikel wajib diisi!');
+                      return;
+                    }
+
+                    const artData = {
+                      id: editingArticle?.id || 0,
+                      title: newArtTitle.trim(),
+                      content: newArtContent || '<p>Belum ada konten.</p>',
+                      image_url: newArtImage || 'https://images.unsplash.com/photo-1545167622-3a6ac756afa4?w=600',
+                      author: newArtAuthor || 'Admin',
+                      is_published: newArtPublished
+                    };
+
+                    if (editingArticle) {
+                      // Update article via API
+                      const result = await apiCall('/api/articles', {
+                        method: 'POST',
+                        body: JSON.stringify(artData)
+                      });
+                      if (result) {
+                        setArticles(prev => prev.map(a => a.id === editingArticle.id ? { ...a, ...result } : a));
+                      }
+                    } else {
+                      // Add new article via API
+                      const result = await apiCall('/api/articles', {
+                        method: 'POST',
+                        body: JSON.stringify(artData)
+                      });
+                      if (result) {
+                        setArticles(prev => [result, ...prev]);
+                      }
+                    }
+
+                    // Reset form
+                    setEditingArticle(null);
+                    setNewArtTitle('');
+                    setNewArtContent('');
+                    setNewArtImage('');
+                    setNewArtImagePreview(null);
+                    setNewArtAuthor('Admin');
+                    setNewArtPublished(true);
+                    if (artFileInputRef.current) artFileInputRef.current.value = '';
+                  }}
+                  disabled={!newArtTitle.trim()}
+                  className="px-5 py-2 bg-emerald-500 hover:bg-emerald-600 disabled:bg-slate-100 disabled:text-slate-400 text-white text-xs font-bold rounded-xl transition-all"
+                >
+                  {editingArticle ? 'Simpan Perubahan Artikel' : 'Terbitkan Artikel'}
+                </button>
+              </div>
+            </div>
+
+            {/* Articles List */}
+            <div className="space-y-4">
+              <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                <h3 className="text-sm font-bold text-slate-800">
+                  Semua Artikel Edukasi <span className="text-slate-400 font-mono">({articles.length})</span>
+                </h3>
+                <div className="flex gap-2">
+                  <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded">
+                    {articles.filter(a => a.is_published).length} Terbit
+                  </span>
+                  <span className="text-[10px] font-bold text-amber-600 bg-amber-50 px-2 py-1 rounded">
+                    {articles.filter(a => !a.is_published).length} Draft
+                  </span>
+                </div>
+              </div>
+
+              {articles.length === 0 ? (
+                <div className="text-center py-16 bg-white border border-slate-100 rounded-2xl shadow-sm">
+                  <BookOpen className="w-12 h-12 text-slate-300 mx-auto mb-3" />
+                  <h4 className="font-bold text-slate-900">Belum Ada Artikel Edukasi</h4>
+                  <p className="text-xs text-slate-500 mt-1">Klik "Tambah Artikel Baru" untuk membuat panduan perawatan tanaman pertama.</p>
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
+                  {articles.map(art => (
+                    <div key={art.id} className="group bg-white border border-slate-100 rounded-2xl overflow-hidden hover:shadow-md transition-all flex flex-col">
+                      <div className="aspect-video overflow-hidden relative">
+                        <img
+                          src={art.image_url}
+                          alt={art.title}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                        <span className={`absolute top-3 right-3 px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider ${
+                          art.is_published
+                            ? 'bg-emerald-500/80 text-white'
+                            : 'bg-amber-500/80 text-white'
+                        }`}>
+                          {art.is_published ? 'Terbit' : 'Draft'}
+                        </span>
+                      </div>
+                      <div className="p-5 flex-1 flex flex-col justify-between space-y-3">
+                        <div>
+                          <h3 className="text-sm font-bold font-serif text-slate-900 line-clamp-2">{art.title}</h3>
+                          <div className="flex items-center gap-3 mt-1.5 text-[10px] text-slate-400 font-medium">
+                            <span>✍ {art.author}</span>
+                            <span>•</span>
+                            <span>{art.created_at ? new Date(art.created_at).toLocaleDateString('id-ID') : '-'}</span>
+                          </div>
+                          <p className="text-xs text-slate-500 line-clamp-2 mt-2 leading-relaxed" dangerouslySetInnerHTML={{ __html: art.content }} />
+                        </div>
+                        <div className="flex gap-2 pt-2 border-t border-slate-50">
+                          <button
+                            onClick={() => {
+                              setEditingArticle(art);
+                              setNewArtTitle(art.title);
+                              setNewArtContent(art.content);
+                              setNewArtImage(art.image_url);
+                              setNewArtImagePreview(null);
+                              setNewArtAuthor(art.author);
+                              setNewArtPublished(art.is_published);
+                              if (artFileInputRef.current) artFileInputRef.current.value = '';
+                            }}
+                            className="flex-1 flex items-center justify-center gap-1 py-2 bg-emerald-50 hover:bg-emerald-100 text-emerald-600 font-bold text-[10px] rounded-xl transition-all"
+                          >
+                            <Edit className="w-3.5 h-3.5" /> Edit
+                          </button>
+                          <button
+                            onClick={async () => {
+                              if (!confirm(`Hapus artikel "${art.title}"?`)) return;
+                              const result = await apiCall(`/api/articles/${art.id}`, { method: 'DELETE' });
+                              if (result) {
+                                setArticles(prev => prev.filter(a => a.id !== art.id));
+                              }
+                            }}
+                            className="flex-1 flex items-center justify-center gap-1 py-2 bg-rose-50 hover:bg-rose-100 text-rose-500 font-bold text-[10px] rounded-xl transition-all"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Hapus
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
       </div>
     </div>
   );
 }
+

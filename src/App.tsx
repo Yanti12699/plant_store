@@ -6,17 +6,16 @@ import CodeExplorer from './components/CodeExplorer';
 import LoginScreen from './components/LoginScreen';
 
 import {
-  initialCategories,
-  initialProducts,
   initialVouchers,
-  initialOrders,
   initialArticles,
   initialFAQs,
-  initialTestimonials,
-  initialSettings
+  initialTestimonials
 } from './data/mockData';
 
 import { Category, Product, Voucher, Order, Article, FAQ, Testimonial, Settings } from './types/store';
+
+// Base URL for API calls
+const API_BASE = '';
 
 export default function App() {
   // Authentication & Role setup
@@ -26,11 +25,27 @@ export default function App() {
   const [loadingSession, setLoadingSession] = useState<boolean>(true);
 
   // Central Database States
-  const [categories, setCategories] = useState<Category[]>(initialCategories);
-  const [products, setProducts] = useState<Product[]>(initialProducts);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
   const [vouchers] = useState<Voucher[]>(initialVouchers);
-  const [orders, setOrders] = useState<Order[]>(initialOrders);
-  const [settings, setSettings] = useState<Settings>(initialSettings);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [settings, setSettings] = useState<Settings>({
+    app_name: 'FloraPremium',
+    app_description: '',
+    bank_name: 'BCA',
+    bank_account_no: '8920194812',
+    bank_recipient: 'Siti Nurbayanti',
+    qris_url: '',
+    ewallet_no: '081298765432',
+    whatsapp_no: '6281298765432',
+    address: '',
+    shipping_cost_flat: 25000,
+    flash_sale_active: false,
+    flash_sale_end_time: ''
+  });
+
+  // Article states (for admin education tab)
+  const [articles, setArticles] = useState<Article[]>(initialArticles);
 
   // Customer states
   const [cart, setCart] = useState<{ id: number; qty: number }[]>([]);
@@ -69,6 +84,39 @@ export default function App() {
       .finally(() => {
         setLoadingSession(false);
       });
+  }, []);
+
+  // Fetch store data (categories, products, orders, settings) from API on mount
+  useEffect(() => {
+    const fetchStoreData = async () => {
+      try {
+        const [catRes, prodRes, ordRes, setRes] = await Promise.all([
+          fetch('/api/categories'),
+          fetch('/api/products'),
+          fetch('/api/orders'),
+          fetch('/api/settings')
+        ]);
+        if (catRes.ok) {
+          const catData = await catRes.json();
+          if (Array.isArray(catData) && catData.length > 0) setCategories(catData);
+        }
+        if (prodRes.ok) {
+          const prodData = await prodRes.json();
+          if (Array.isArray(prodData) && prodData.length > 0) setProducts(prodData);
+        }
+        if (ordRes.ok) {
+          const ordData = await ordRes.json();
+          if (Array.isArray(ordData) && ordData.length > 0) setOrders(ordData);
+        }
+        if (setRes.ok) {
+          const setData = await setRes.json();
+          if (setData && setData.app_name) setSettings(setData);
+        }
+      } catch (err) {
+        console.error('Error fetching store data:', err);
+      }
+    };
+    fetchStoreData();
   }, []);
 
   // Handle successful login
@@ -146,6 +194,8 @@ export default function App() {
                 setOrders={setOrders}
                 settings={settings}
                 setSettings={setSettings}
+                articles={articles}
+                setArticles={setArticles}
               />
             </div>
           ) : (
@@ -162,7 +212,7 @@ export default function App() {
               setCart={setCart}
               wishlist={wishlist}
               setWishlist={setWishlist}
-              articles={initialArticles}
+              articles={articles}
               faqs={initialFAQs}
               testimonials={initialTestimonials}
             />

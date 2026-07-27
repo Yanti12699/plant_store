@@ -108,6 +108,48 @@ class AdminController extends Controller {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $this->validateCSRF();
             
+            // Handle file upload for product image
+            $uploadedImageUrl = '';
+            if (isset($_FILES['product_image']) && $_FILES['product_image']['error'] === UPLOAD_ERR_OK) {
+                $file = $_FILES['product_image'];
+                $allowedTypes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+                $maxSize = 5 * 1024 * 1024; // 5MB
+                
+                // Validate file type
+                if (!in_array($file['type'], $allowedTypes)) {
+                    Flasher::setFlash('Format gambar tidak didukung. Gunakan JPG, PNG, WEBP, atau GIF.', 'warning', 'Format Salah');
+                    header('Location: ' . BASEURL . '/admin/products');
+                    exit;
+                }
+                
+                // Validate file size
+                if ($file['size'] > $maxSize) {
+                    Flasher::setFlash('Ukuran file maksimal 5MB.', 'warning', 'File Terlalu Besar');
+                    header('Location: ' . BASEURL . '/admin/products');
+                    exit;
+                }
+                
+                // Create uploads directory if not exists
+                $uploadDir = '../public/assets/uploads/';
+                if (!is_dir($uploadDir)) {
+                    mkdir($uploadDir, 0755, true);
+                }
+                
+                // Generate unique filename
+                $ext = pathinfo($file['name'], PATHINFO_EXTENSION);
+                $filename = 'product_' . time() . '_' . uniqid() . '.' . $ext;
+                $destination = $uploadDir . $filename;
+                
+                // Move uploaded file
+                if (move_uploaded_file($file['tmp_name'], $destination)) {
+                    $uploadedImageUrl = BASEURL . '/public/assets/uploads/' . $filename;
+                } else {
+                    Flasher::setFlash('Gagal mengupload gambar. Coba lagi.', 'error', 'Upload Gagal');
+                    header('Location: ' . BASEURL . '/admin/products');
+                    exit;
+                }
+            }
+            
             $prodData = [
                 'category_id' => (int)$_POST['category_id'],
                 'name' => $this->sanitize($_POST['name']),
@@ -120,7 +162,7 @@ class AdminController extends Controller {
                 'flash_sale_price' => !empty($_POST['flash_sale_price']) ? (float)$_POST['flash_sale_price'] : null,
                 'is_best_seller' => isset($_POST['is_best_seller']) ? 1 : 0,
                 'is_premium' => isset($_POST['is_premium']) ? 1 : 0,
-                'image_url' => $this->sanitize($_POST['image_url']) // Support direct Unsplash/uploaded link
+                'image_url' => !empty($uploadedImageUrl) ? $uploadedImageUrl : $this->sanitize($_POST['image_url']) // Support uploaded file or URL
             ];
 
             // Image URL check fallback
@@ -270,9 +312,7 @@ class AdminController extends Controller {
         $this->view('templates/admin_footer', $data);
     }
 
-    // --------------------------------------------------------
-    // DATABASE BACKUP & RESTORE
-    // --------------------------------------------------------
+
     public function backup() {
         $data['title'] = 'Backup & Restore Database';
         $data['settings'] = $this->settingModel->getSettings();

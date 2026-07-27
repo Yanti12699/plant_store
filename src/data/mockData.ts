@@ -272,6 +272,7 @@ export const initialSettings: Settings = {
   whatsapp_no: '6281298765432',
   address: 'Jl. Tajur Indah No. 12, Kel. Tajur, Kec. Bogor Timur, Kota Bogor, Jawa Barat 16141',
   shipping_cost_flat: 25000,
-  flash_sale_active: true,
+flash_sale_active: true,
+  flash_sale_start_time: '2026-07-10T10:00:00-07:00',
   flash_sale_end_time: '2026-07-13T10:00:00-07:00'
 };

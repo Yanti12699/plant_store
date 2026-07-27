@@ -95,6 +95,7 @@ export interface Settings {
   whatsapp_no: string;
   address: string;
   shipping_cost_flat: number;
+flash_sale_start_time?: string;
   flash_sale_end_time?: string;
   flash_sale_active?: boolean;
 }

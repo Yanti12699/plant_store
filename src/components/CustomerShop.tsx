@@ -193,7 +193,25 @@ export default function CustomerShop({
 
   useEffect(() => {
     const calculateTimeLeft = () => {
-      if (!settings.flash_sale_end_time || !settings.flash_sale_active) {
+      if (!settings.flash_sale_active) {
+        return { hours: 0, minutes: 0, seconds: 0 };
+      }
+      // If start time is set and we haven't reached it yet, count down to start
+      if (settings.flash_sale_start_time) {
+        const startTarget = new Date(settings.flash_sale_start_time).getTime();
+        const now = new Date().getTime();
+        if (now < startTarget) {
+          // Countdown to start
+          const diff = startTarget - now;
+          const totalSeconds = Math.floor(diff / 1000);
+          const hours = Math.floor(totalSeconds / 3600);
+          const minutes = Math.floor((totalSeconds % 3600) / 60);
+          const seconds = totalSeconds % 60;
+          return { hours, minutes, seconds };
+        }
+      }
+      // Otherwise count down to end time
+      if (!settings.flash_sale_end_time) {
         return { hours: 0, minutes: 0, seconds: 0 };
       }
       const target = new Date(settings.flash_sale_end_time).getTime();
@@ -214,15 +232,23 @@ export default function CustomerShop({
       setTimeLeft(calculateTimeLeft());
     }, 1000);
     return () => clearInterval(timer);
-  }, [settings.flash_sale_end_time, settings.flash_sale_active]);
+  }, [settings.flash_sale_end_time, settings.flash_sale_start_time, settings.flash_sale_active]);
 
   const isFlashSaleRunning = useMemo(() => {
     if (!settings.flash_sale_active) return false;
-    if (!settings.flash_sale_end_time) return false;
-    const target = new Date(settings.flash_sale_end_time).getTime();
     const now = new Date().getTime();
-    return target > now;
-  }, [settings.flash_sale_active, settings.flash_sale_end_time, timeLeft]);
+    // Check start time: must have started (or no start time set)
+    if (settings.flash_sale_start_time) {
+      const startTarget = new Date(settings.flash_sale_start_time).getTime();
+      if (now < startTarget) return false; // hasn't started yet
+    }
+    // Check end time: must not have ended
+    if (settings.flash_sale_end_time) {
+      const endTarget = new Date(settings.flash_sale_end_time).getTime();
+      if (now >= endTarget) return false; // already ended
+    }
+    return true;
+  }, [settings.flash_sale_active, settings.flash_sale_start_time, settings.flash_sale_end_time, timeLeft]);
 
   // Checkout form states
   const [recipientName, setRecipientName] = useState('Budi Santoso');
@@ -558,12 +584,12 @@ export default function CustomerShop({
           {/* Flash Sale Section with Countdown Timer */}
           {isFlashSaleRunning && products.some(p => p.is_flash_sale) ? (
             <section className="space-y-6">
-              <div className="flex justify-between items-end border-b border-slate-100 pb-4">
-                <div>
+              <div className="text-center border-b border-slate-100 pb-4">
+                <div className="mb-2">
                   <span className="text-xs font-bold uppercase text-red-500 tracking-wider">Terbatas</span>
-                  <h2 className="text-2xl md:text-3xl font-serif font-bold text-slate-900 mt-1">Sesi Kilat (Flash Sale)</h2>
                 </div>
-                <div className="flex items-center gap-2 bg-red-50 text-red-600 px-4 py-2 rounded-xl border border-red-100 font-mono text-sm font-bold">
+                <h2 className="text-2xl md:text-3xl font-serif font-bold text-slate-900">Sesi Kilat (Flash Sale)</h2>
+                <div className="flex items-center justify-center gap-2 bg-red-50 text-red-600 px-4 py-2 rounded-xl border border-red-100 font-mono text-sm font-bold mt-3 inline-flex">
                   <Clock className="w-4 h-4 text-red-500 animate-spin-slow" />
                   <span>
                     Sisa Waktu: {String(timeLeft.hours).padStart(2, '0')}:{String(timeLeft.minutes).padStart(2, '0')}:{String(timeLeft.seconds).padStart(2, '0')}
