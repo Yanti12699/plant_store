@@ -600,7 +600,7 @@ export default function CustomerShop({
               <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
                 {products.filter(p => p.is_flash_sale).map(prod => (
                   <div key={prod.id} className="group bg-white border border-slate-100 rounded-2xl overflow-hidden shadow-sm hover:shadow-xl hover:-translate-y-1 transition-all">
-                    <div className="relative overflow-hidden aspect-video">
+<div className="relative overflow-hidden aspect-video">
                       <img src={prod.image_url} alt={prod.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500" />
                       <span className="absolute top-4 left-4 bg-red-500 text-white font-bold text-[10px] uppercase px-2.5 py-1 rounded-full tracking-wider shadow-sm">
                         Hemat {(100 - Math.round((prod.flash_sale_price! / prod.price) * 100))}%
@@ -612,13 +612,23 @@ export default function CustomerShop({
                         <span className="text-xl font-black text-red-500">Rp{prod.flash_sale_price?.toLocaleString('id-ID')}</span>
                         <span className="text-xs line-through text-slate-400">Rp{prod.price.toLocaleString('id-ID')}</span>
                       </div>
-                      <button 
-                        onClick={() => handleAddToCart(prod.id)}
-                        disabled={prod.stock === 0}
-                        className="w-full py-3 bg-red-50 hover:bg-red-500 hover:text-white disabled:bg-slate-100 disabled:text-slate-400 font-bold text-xs text-red-600 rounded-xl transition-all"
-                      >
-                        {prod.stock > 0 ? 'Beli Sekarang' : 'Habis'}
-                      </button>
+
+                      <div className="flex gap-2 pt-3">
+                        <button
+                          onClick={() => { handleAddToCart(prod.id); }}
+                          disabled={prod.stock === 0}
+                          className="flex-1 py-3 bg-red-50 hover:bg-red-500 hover:text-white disabled:opacity-50 rounded-xl font-bold text-xs transition-all cursor-pointer flex items-center justify-center gap-1"
+                        >
+                          <ShoppingCart className="w-4 h-4" /> Tambah Ke Keranjang
+                        </button>
+                        <button
+                          onClick={() => { handleAddToCart(prod.id); setTab('checkout'); }}
+                          disabled={prod.stock === 0}
+                          className="flex-1 py-3 bg-emerald-500 hover:bg-emerald-600 text-white disabled:opacity-50 rounded-xl font-bold text-xs transition-all cursor-pointer"
+                        >
+                          Beli Langsung
+                        </button>
+                      </div>
                     </div>
                   </div>
                 ))}

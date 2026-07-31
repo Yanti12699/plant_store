@@ -214,8 +214,15 @@ class AdminController extends Controller {
     // --------------------------------------------------------
     public function orders() {
         $data['title'] = 'Kelola Pesanan Masuk - Admin Panel';
-        $data['orders'] = $this->orderModel->getAllOrders('');
+        $statusFilter = $this->sanitize($_GET['status'] ?? '');
+        $data['orders'] = $this->orderModel->getAllOrders($statusFilter);
         $data['settings'] = $this->settingModel->getSettings();
+
+        // Ambil item untuk setiap order (untuk modal detail)
+        foreach ($data['orders'] as &$order) {
+            $order['items'] = $this->orderModel->getOrderItems($order['id']);
+        }
+        unset($order);
 
         $this->view('templates/admin_header', $data);
         $this->view('admin/orders', $data);

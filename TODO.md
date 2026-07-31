@@ -1,12 +1,30 @@
-# TODO - Perbaikan Admin Panel Hilang Setelah Login
+# TODO - Perbaikan Admin Kelola Produk & User Interface
 
-## Root Cause
-Komponen `<AdminPanel>` di `src/App.tsx` dipanggil tanpa props `articles` dan `setArticles`, menyebabkan TypeError crash saat render.
+## Task 1: Halaman Admin Kelola Produk ✅ (Selesai)
 
-## Steps
-- [x] 1. Analisis root cause
+## Task 2: Perbaiki Tombol Tambah Keranjang & Beli Langsung
+
+### Masalah
+- Tombol "Tambah Ke Keranjang" hanya muncul saat di-hover (tidak bisa diakses via mobile/tap)
+- Tidak ada tombol "Beli Langsung" yang langsung ke checkout
+- Tombol flash sale "Beli Sekarang" hanya menambah ke keranjang tanpa navigasi
+
+### Steps
+- [x] 1. Analisis kode CustomerShop.tsx
 - [x] 2. Dapatkan persetujuan plan
-- [x] 3. **Tambahkan state `articles` di App.tsx**
-- [x] 4. **Kirim props `articles` dan `setArticles` ke `<AdminPanel>`**
-- [x] 5. Verifikasi hasil
+- [x] 3. **Buat tombol selalu terlihat** - Hapus `group-hover:opacity-100` & `translate-y-4 group-hover:translate-y-0`
+- [x] 4. **Tambah "Beli Langsung"** - Tombol yang addToCart + setTab('checkout')
+- [x] 5. **Perbaiki flash sale** - Tambah opsi "Tambah ke Keranjang" & "Beli Langsung"
+
+## Task 3: Upload Bukti Pembayaran Bebas Format
+
+### Masalah
+- Upload bukti transfer hanya menerima `accept="image/*"` (hanya gambar)
+- User ingin upload dokumen apapun (PDF, JPG, PNG, DOC, dll)
+
+### Steps
+- [x] 1. Analisis kode CustomerShop.tsx
+- [x] 2. Dapatkan persetujuan plan
+- [x] 3. **Hapus `accept="image/*"`** pada input file bukti pembayaran
+- [x] 4. Verifikasi hasil
 
